@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<title>Método Nicolas Pro</title>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+
+<style>
+body{margin:0;font-family:Arial;background:#0b0b0b;color:#fff}
+.container{padding:20px;max-width:900px;margin:auto}
+.card{background:#111;padding:20px;border-radius:12px;margin-bottom:15px}
+input,select{width:100%;padding:10px;margin:5px 0;border-radius:8px;border:none}
+label{font-size:12px;color:#aaa}
+button{width:100%;padding:15px;background:#22c55e;border:none;border-radius:10px;font-weight:bold}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<div class="card">
+<h3>Dados</h3>
+<label>Nome</label><input id="nome">
+<label>Peso (kg)</label><input id="peso">
+<label>Sexo</label>
+<select id="sexo">
+<option value="M">Masculino</option>
+<option value="F">Feminino</option>
+</select>
+</div>
+
+<div class="card">
+<h3>Circunferência</h3>
+
+<label>Cintura</label><input id="cintura">
+<label>Quadril</label><input id="quadril">
+
+<label>Braço Relaxado Direito</label><input id="bracoRD">
+<label>Braço Relaxado Esquerdo</label><input id="bracoRE">
+
+<label>Braço Contraído Direito</label><input id="bracoCD">
+<label>Braço Contraído Esquerdo</label><input id="bracoCE">
+
+<label>Coxa Direita</label><input id="coxaD">
+<label>Coxa Esquerda</label><input id="coxaE">
+
+<label>Panturrilha Direita</label><input id="pantD">
+<label>Panturrilha Esquerda</label><input id="pantE">
+</div>
+
+<div class="card">
+<h3>Dinamômetro (Força de Preensão)</h3>
+
+<label>Direita - Teste 1</label><input id="fd1">
+<label>Direita - Teste 2</label><input id="fd2">
+<label>Direita - Teste 3</label><input id="fd3">
+
+<label>Esquerda - Teste 1</label><input id="fe1">
+<label>Esquerda - Teste 2</label><input id="fe2">
+<label>Esquerda - Teste 3</label><input id="fe3">
+</div>
+
+<div class="card">
+<h3>Capacidade Aeróbica (VO2)</h3>
+
+<label>Distância percorrida (metros)</label><input id="dist">
+<label>Tempo (minutos)</label><input id="tempo">
+</div>
+
+<button onclick="calc()">CALCULAR</button>
+
+<div id="res"></div>
+<canvas id="grafico"></canvas>
+
+<button onclick="pdf()">GERAR PDF</button>
+
+</div>
+
+<script>
+
+let chart;
+let R={};
+
+function get(id){return parseFloat(document.getElementById(id).value)||0;}
+function max3(a,b,c){return Math.max(a,b,c);}
+
+function calc(){
+
+let nome=document.getElementById("nome").value;
+let peso=get("peso");
+let sexo=document.getElementById("sexo").value;
+
+let rcq=get("cintura")/(get("quadril")||1);
+let riscoRCQ=sexo=="M"?(rcq>0.90?"Elevado":"Normal"):(rcq>0.85?"Elevado":"Normal");
+
+let fd=max3(get("fd1"),get("fd2"),get("fd3"));
+let fe=max3(get("fe1"),get("fe2"),get("fe3"));
+
+let rel=(fd+fe)/2/(peso||1);
+let vo2=(get("dist")/(get("tempo")||1))*0.2;
+
+let score=100;
+if(rel<0.4)score-=25;
+if(riscoRCQ=="Elevado")score-=25;
+if(vo2<30)score-=25;
+
+let nivel=score>80?"Excelente":score>60?"Bom":"Risco";
+
+R={nome,score,nivel,rcq,riscoRCQ,vo2,rel,fd,fe};
+
+document.getElementById("res").innerHTML=`<h2>Score ${score} - ${nivel}</h2>`;
+
+if(chart)chart.destroy();
+chart=new Chart(document.getElementById("grafico"),{
+type:'bar',
+data:{labels:['Direita','Esquerda','VO2'],datasets:[{data:[fd,fe,vo2]}]}
+});
+}
+
+function pdf(){
+
+if(!R.nome){
+alert("Calcule primeiro");
+return;
+}
+
+const { jsPDF }=window.jspdf;
+let doc=new jsPDF();
+
+// cor dinâmica
+let cor = R.score>80?[22,163,74]:R.score>60?[202,138,4]:[220,38,38];
+
+// ===== HEADER =====
+doc.setFillColor(...cor);
+doc.rect(0,0,210,25,"F");
+
+doc.setTextColor(255,255,255);
+doc.setFontSize(16);
+doc.text("RELATÓRIO CLÍNICO AVANÇADO",20,17);
+
+doc.setTextColor(0,0,0);
+
+// ===== SCORE =====
+doc.setFontSize(14);
+doc.text(`Score Geral: ${R.score} (${R.nivel})`,20,40);
+
+// ===== ANÁLISE COMPLETA =====
+let analise = `
+O avaliado apresenta classificação geral ${R.nivel}, indicando seu nível atual de aptidão física sob uma perspectiva integrada entre força muscular, composição corporal e capacidade cardiorrespiratória.
+
+FORÇA MUSCULAR (DINAMÔMETRO):
+A análise da força de preensão manual representa um dos principais indicadores de capacidade funcional global. Valores reduzidos estão associados a menor capacidade de produção de força, pior estabilidade articular e aumento do risco de lesões e limitações funcionais.
+
+COMPOSIÇÃO CORPORAL (RCQ):
+A relação cintura-quadril apresentou valor de ${R.rcq.toFixed(2)}, classificada como ${R.riscoRCQ}. Este índice reflete a distribuição de gordura corporal, sendo um importante marcador de risco cardiovascular e metabólico. Valores elevados indicam maior concentração de gordura abdominal e maior sobrecarga sistêmica.
+
+CAPACIDADE AERÓBICA (VO2):
+O VO2 estimado foi de ${R.vo2.toFixed(1)}, representando o nível de eficiência do sistema cardiorrespiratório. Este parâmetro está diretamente relacionado à resistência física, capacidade de recuperação e tolerância ao esforço prolongado.
+
+INTEGRAÇÃO DOS SISTEMAS:
+A combinação dos dados demonstra como força, composição corporal e capacidade aeróbica interagem diretamente na performance global. Alterações em qualquer um desses sistemas podem comprometer o desempenho e aumentar o risco de lesões.
+`;
+
+// ===== RECOMENDAÇÃO PROFISSIONAL =====
+let rec = `
+RECOMENDAÇÕES ESTRATÉGICAS:
+
+- Estruturar um programa de treinamento de força com progressão de carga e foco em eficiência neuromuscular
+- Implementar treino aeróbico contínuo e intervalado para melhora do VO2
+- Trabalhar controle da composição corporal, especialmente redução de gordura abdominal
+- Monitorar evolução com reavaliações periódicas para ajustes estratégicos
+- Priorizar qualidade de movimento e controle biomecânico
+
+A aplicação dessas estratégias tende a melhorar significativamente o desempenho físico, reduzir riscos e otimizar a saúde global.
+`;
+
+// ===== PRINT SEM CORTAR =====
+let y = 55;
+
+let linhas1 = doc.splitTextToSize(analise,170);
+doc.text(linhas1,20,y);
+
+y += linhas1.length * 6 + 5;
+
+let linhas2 = doc.splitTextToSize(rec,170);
+doc.text(linhas2,20,y);
+
+// ===== GRÁFICO =====
+doc.addPage();
+doc.text("Análise Gráfica de Desempenho",20,20);
+
+let img=document.getElementById("grafico").toDataURL("image/png");
+doc.addImage(img,"PNG",20,40,170,100);
+
+doc.save("relatorio_clinico.pdf");
+
+}
+
+</script>
+
+</body>
+</html>
